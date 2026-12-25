@@ -14,4 +14,6 @@ assert(run("sales", {}, "in").inForYou, "a manual move wins over a hidden topic"
 assert(!run("An AI role", {}, "out").inForYou, "a manual move out wins too");
 assert(run("We write C++ daily", { show: ["C++"] }).inForYou, "typed keywords may hold symbols");
 assert(!run("Anything", { show: [] }).inForYou, "no topics means no matches");
+assert.deepEqual(run("Sell AI in our sales team").hiddenBy, ["Sales"], "says which topic hid it");
+assert(run("Sell AI in our sales team", { hide: [] }).inForYou, "removing the hidden topic brings it back");
 console.log("All matcher tests passed");
