@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inbox "For you" tab: prototype with made-up data</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar" aria-label="Main navigation"></aside>
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open navigation" aria-expanded="false"></button>
+      <h1>Inbox</h1>
+      <span class="proto-label">Prototype with made-up data</span>
+    </header>
+    <div class="columns">
+      <section class="list-pane" aria-label="Messages">
+        <div class="tabs-wrap"><div class="tabs" id="tabs" role="group" aria-label="Filter messages"></div></div>
+        <div id="topics"></div>
+        <div id="list"></div>
+      </section>
+      <section class="detail" id="detail" aria-label="Conversation" tabindex="-1"></section>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="data.js"></script>
+<script src="matcher.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
