@@ -1,4 +1,4 @@
-const STORE_KEY = "inbox-for-you-prototype";
+const STORE_KEY = "inbox-for-you-prototype-v3";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -17,7 +17,7 @@ function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); 
 
 let state = load();
 // Things that shouldn't survive a reload.
-const ui = { tab: "foryou", selected: null, adding: null, showOthers: false, askHide: false };
+const ui = { tab: "foryou", selected: null, adding: null, showOthers: false, showHidden: false, askHide: false };
 
 const isUnread = (m) => !state.read.includes(m.id);
 const isArchived = (m) => state.archived.includes(m.id);
@@ -85,7 +85,7 @@ function renderTopics() {
   if (ui.tab !== "foryou") { $("topics").innerHTML = ""; return; }
   const { show, hide, mode } = state.settings;
   const row = (kind, label, list) => `
-    <div class="topic-row">
+    <div class="topic-row ${kind}-row">
       <span class="topic-label">${label}</span>
       <div class="chips">
         ${list.map((t) => `<span class="chip ${kind}">${esc(t)}<button data-act="remove-topic" data-kind="${kind}" data-topic="${esc(t)}" aria-label="Remove ${esc(t)}">${icon("x", 12)}</button></span>`).join("")}
@@ -93,18 +93,23 @@ function renderTopics() {
       </div>
     </div>${ui.adding === kind ? addForm(kind) : ""}`;
   $("topics").innerHTML = `<div class="topics">
-    ${row("show", "Show me", show)}${row("hide", "Hide", hide)}
+    ${row("show", "Show me", show)}
     ${show.length > 1 ? `<div class="topic-row"><span class="topic-label">Match</span><div class="mode" role="group" aria-label="How many topics must match">
       <button data-act="mode" data-mode="any" aria-pressed="${mode === "any"}">Any topic</button><button data-act="mode" data-mode="all" aria-pressed="${mode === "all"}">All topics</button></div></div>` : ""}
+    ${row("hide", "Hide", hide)}
+    ${hide.length || ui.adding === "hide" ? "" : `<p class="topic-hint">Changed majors? Hide the old one to stop its messages showing up here.</p>`}
   </div>`;
 }
 function addForm(kind) {
   const used = [...state.settings.show, ...state.settings.hide];
   const options = Object.keys(TOPICS).filter((t) => !used.includes(t))
     .map((t) => [t, inboxMessages().filter((m) => Matcher.mentions(m, t, TOPICS)).length]);
+  const majors = options.filter(([t]) => MAJORS.includes(t));
+  const rest = options.filter(([t]) => !MAJORS.includes(t));
+  const group = (label, list) => list.length ? `<p class="add-group">${label}</p><div class="chips">${list.map(([t, n]) => `<button type="button" class="chip suggest" data-act="add-topic" data-kind="${kind}" data-topic="${esc(t)}">${esc(t)} <span>${n}</span></button>`).join("")}</div>` : "";
   return `<form class="add-form" data-kind="${kind}">
-    <div class="add-line"><input id="topicInput" maxlength="40" autocomplete="off" aria-label="Topic or keyword" placeholder="Type any keyword"><button class="btn dark" type="submit">Add</button></div>
-    <div class="chips">${options.map(([t, n]) => `<button type="button" class="chip suggest" data-act="add-topic" data-kind="${kind}" data-topic="${esc(t)}">${esc(t)} <span>${n}</span></button>`).join("")}</div>
+    <div class="add-line"><input id="topicInput" maxlength="40" autocomplete="off" aria-label="Topic or keyword" placeholder="${kind === "hide" ? "Type a major or keyword" : "Type any keyword"}"><button class="btn dark" type="submit">Add</button></div>
+    ${kind === "hide" ? group("A past major", majors) + group("Other topics", rest) : group("Topics", options)}
   </form>`;
 }
 
@@ -114,7 +119,7 @@ function reason(m, v) {
   if (forced === "in") return "You moved this here";
   if (forced === "out") return "You moved this out of For you";
   if (v.inForYou) return `Matches ${listWords(v.matched)}`;
-  if (v.hiddenBy.length) return `Hidden because it mentions ${listWords(v.hiddenBy)}`;
+  if (v.hiddenBy.length) return `Hidden: mentions ${listWords(v.hiddenBy)}`;
   if (v.matched.length) return `Only matches ${listWords(v.matched)}`;
   return "No topic match";
 }
@@ -142,7 +147,9 @@ function renderList() {
   }
   const rated = inboxMessages().map((m) => ({ m, v: verdict(m) }));
   const mine = rated.filter((r) => r.v.inForYou);
-  const others = rated.filter((r) => !r.v.inForYou).map((r) => r.m);
+  const left = rated.filter((r) => !r.v.inForYou);
+  const hidden = left.filter((r) => r.v.hiddenBy.length).map((r) => r.m);
+  const others = left.filter((r) => !r.v.hiddenBy.length).map((r) => r.m);
   const best = mine.filter((r) => r.v.complete).map((r) => r.m);
   const rest = mine.filter((r) => !r.v.complete).map((r) => r.m);
   const { show } = state.settings;
@@ -155,6 +162,7 @@ function renderList() {
   else html = split ? `<h2 class="group">Matches ${show.length === 2 ? "both" : "all"} topics</h2>${listHtml(best, true)}<h2 class="group">Also matches</h2>${listHtml(rest, true)}` : listHtml([...best, ...rest], true);
 
   if (others.length) html += `<button class="others" data-act="toggle-others" aria-expanded="${ui.showOthers}"><span>${others.length} other message${others.length === 1 ? "" : "s"}</span>${icon("chevron", 16)}</button>${ui.showOthers ? listHtml(others, true) : ""}`;
+  if (hidden.length) html += `<button class="others" data-act="toggle-hidden" aria-expanded="${ui.showHidden}"><span>${hidden.length} hidden message${hidden.length === 1 ? "" : "s"}</span>${icon("chevron", 16)}</button>${ui.showHidden ? listHtml(hidden, true) : ""}`;
   el.innerHTML = html;
 }
 
@@ -209,19 +217,21 @@ function addTopic(kind, raw) {
   state.settings[other] = state.settings[other].filter((t) => !same(t)); // a topic can't be on both lists
   state.settings[kind].push(topic);
   ui.adding = null;
+  if (kind === "hide") toast(`${topic} messages are now hidden from For you`);
 }
 function closeMenu() { $("app").classList.remove("menu-open"); $("menuBtn").setAttribute("aria-expanded", "false"); }
 
 const actions = {
   nav: () => { closeMenu(); toast("This prototype only covers the inbox"); },
   "close-menu": closeMenu,
-  reset: () => { state = freshState(); Object.assign(ui, { tab: "foryou", selected: null, adding: null, showOthers: false, askHide: false }); closeMenu(); toast("Demo reset"); },
+  reset: () => { state = freshState(); Object.assign(ui, { tab: "foryou", selected: null, adding: null, showOthers: false, showHidden: false, askHide: false }); closeMenu(); toast("Demo reset"); },
   tab: (d) => { ui.tab = d.tab; ui.adding = null; },
   "open-add": (d) => { ui.adding = ui.adding === d.kind ? null : d.kind; },
   "add-topic": (d) => addTopic(d.kind, d.topic),
   "remove-topic": (d) => { state.settings[d.kind] = state.settings[d.kind].filter((t) => t !== d.topic); },
   mode: (d) => { state.settings.mode = d.mode; },
   "toggle-others": () => { ui.showOthers = !ui.showOthers; },
+  "toggle-hidden": () => { ui.showHidden = !ui.showHidden; },
   open: (d) => { ui.selected = Number(d.id); ui.askHide = false; if (!state.read.includes(ui.selected)) state.read.push(ui.selected); },
   back: () => { ui.selected = null; },
   archive: () => { const was = state.archived.includes(ui.selected); state.archived = toggleIn(state.archived, ui.selected); ui.selected = null; toast(was ? "Moved to inbox" : "Archived"); },
